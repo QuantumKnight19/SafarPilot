@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="emerald" data-mode="light" data-size="standard">
@@ -42,6 +43,7 @@
         <button class="nav-link active" data-tab="dashboard">Dashboard</button>
         <button class="nav-link" data-tab="planner">Trip planner</button>
         <button class="nav-link" data-tab="map">Explore map</button>
+        <button class="nav-link" data-tab="world">Explore World</button>
         <button class="nav-link" data-tab="copilot">AI Co-Pilot</button>
         <button class="nav-link" data-tab="profile">Profile</button>
       </nav>
@@ -87,8 +89,8 @@
         <div class="planner-layout">
           <div class="panel form-panel">
             <h2>Journey details</h2>
-            <label for="startCity">Starting point</label><input id="startCity" placeholder="Home city or starting address">
-            <label for="destination">Destination</label><input id="destination" placeholder="Where would you like to go?">
+            <label for="startCity">Starting point</label><div class="autocomplete-wrap"><input id="startCity" autocomplete="off" placeholder="Search city, address, or landmark"><div id="startCitySuggestions" class="autocomplete-list hidden"></div></div>
+            <label for="destination">Destination</label><div class="autocomplete-wrap"><input id="destination" autocomplete="off" placeholder="Search city, address, or landmark"><div id="destinationSuggestions" class="autocomplete-list hidden"></div></div>
             <div class="two-col"><div><label for="departDate">Departure date</label><input id="departDate" type="date"></div><div><label for="departTime">Leave around</label><input id="departTime" type="time" value="08:00"></div></div>
             <div class="two-col"><div><label for="tripDays">Trip length (days)</label><input id="tripDays" type="number" min="1" max="21" value="1"></div><div><label for="bufferSelect">Traffic &amp; stop buffer</label><select id="bufferSelect"><option value="1">Normal</option><option value="1.15">Moderate · +15%</option><option value="1.3">Heavy · +30%</option></select></div></div>
             <label class="check-line"><input type="checkbox" id="findAlongRoute" checked> Discover useful stops along the route</label>
@@ -96,8 +98,8 @@
             <p id="routeStatus" class="form-message" role="status"></p>
           </div>
           <div class="panel map-panel">
-            <div class="map-toolbar"><div><strong>Journey map</strong><span class="tiny muted" id="mapCaption">Your route will appear here</span></div><div class="segmented"><button id="map2dBtn" class="selected">2D map</button><button id="map3dBtn">3D globe</button></div></div>
-            <div id="map" class="map-canvas"></div>
+            <div class="map-toolbar"><div><strong>Journey map</strong><span class="tiny muted" id="mapCaption">Your route will appear here</span></div></div>
+            <div id="map" class="map-canvas"><div class="map-style-overlay segmented map-styles"><button data-style="street" class="selected">Street</button><button data-style="satellite">Satellite</button><button data-style="terrain">Terrain</button></div><div id="mapLoading" class="map-loading hidden"><span class="spinner"></span> Finding verified places…</div></div>
             <div class="map-legend"><span><i class="dot masjid"></i> Masjids</span><span><i class="dot halal"></i> Halal / food</span><span><i class="dot sight"></i> Sights</span><span><i class="dot family"></i> Family</span></div>
           </div>
         </div>
@@ -112,8 +114,15 @@
       <section id="mapTab" class="tab-panel">
         <div class="page-heading"><div><div class="eyebrow">DISCOVER WITH CONFIDENCE</div><h1>Explore map</h1><p class="muted">Search a destination to find real OpenStreetMap places. Listings are mapped data, not endorsements or halal certification.</p></div></div>
         <div class="panel explore-controls"><label for="explorePlace">Explore around</label><input id="explorePlace" placeholder="City, landmark, or destination"><button id="exploreBtn" class="btn primary">Discover places</button><select id="poiFilter"><option value="all">All categories</option><option value="masjid">Masjids / prayer</option><option value="halal">Food / halal-tagged</option><option value="sight">Sightseeing</option><option value="family">Family activities</option></select></div>
-        <div class="panel map-panel standalone-map"><div class="map-toolbar"><strong>Explore map</strong><div class="segmented"><button id="explore2dBtn" class="selected">2D map</button><button id="explore3dBtn">3D globe</button></div></div><div id="exploreMap" class="map-canvas tall-map"></div></div>
+        <div class="panel map-panel standalone-map"><div class="map-toolbar"><strong>Explore map</strong><span class="tiny muted">Interactive 2D map</span></div><div id="exploreMap" class="map-canvas tall-map"><div id="mapLoadingExplore" class="map-loading hidden"><span class="spinner"></span> Finding verified places…</div></div></div>
         <div class="panel"><h2>Places around you</h2><div id="explorePoiList" class="poi-list"><div class="empty-state">Search a place to discover nearby points of interest.</div></div></div>
+      </section>
+
+
+      <section id="worldTab" class="tab-panel">
+        <div class="page-heading"><div><div class="eyebrow">A WORLD OF FAMILY DISCOVERY</div><h1>Explore World</h1><p class="muted">Spin the globe, discover inspiring destinations, and bring a place into your trip planner.</p></div><button id="surpriseWorldBtn" class="btn primary">✦ Surprise our family</button></div>
+        <div class="world-layout"><div class="panel map-panel standalone-map"><div class="map-toolbar"><strong>3D world globe</strong><span class="tiny muted">Drag to spin · scroll to zoom</span></div><div id="worldGlobe" class="map-canvas tall-map"></div></div><aside class="panel"><label for="worldFilter">Destination inspiration</label><select id="worldFilter"><option value="all">All destinations</option><option value="nature">Nature & outdoors</option><option value="culture">Culture & heritage</option><option value="muslim">Muslim-friendly highlights</option></select><div id="worldDestinations" class="world-destinations"></div></aside></div>
+        <div id="worldHighlight" class="panel world-highlight"><div class="empty-state">Choose a destination to see family travel highlights.</div></div>
       </section>
 
       <section id="copilotTab" class="tab-panel">
@@ -139,8 +148,8 @@
         <div class="profile-layout">
           <div class="panel profile-form">
             <h2>Family details</h2>
-            <label for="homeCity">Home city</label><input id="homeCity" placeholder="e.g. Birmingham, Alabama">
-            <div class="two-col"><div><label for="adults">Adults</label><input id="adults" type="number" min="1" max="20" value="2"></div><div><label for="kidsAges">Children's ages</label><input id="kidsAges" placeholder="e.g. 4, 8, 12"></div></div>
+            <label for="homeCity">Home city</label><div class="autocomplete-wrap"><input id="homeCity" autocomplete="off" placeholder="e.g. Birmingham, Alabama"><div id="homeCitySuggestions" class="autocomplete-list hidden"></div></div>
+            <div><label for="adults">Adults</label><input id="adults" type="number" min="1" max="20" value="2"></div><div class="children-heading"><h3>Children</h3><button id="addChildBtn" type="button" class="btn secondary small">＋ Add Child</button></div><div id="childrenList" class="children-list"></div>
             <label class="check-line"><input id="accessibility" type="checkbox"> Accessibility needs</label>
             <label class="check-line"><input id="stroller" type="checkbox"> Stroller-friendly routes preferred</label>
             <h2>Food &amp; road-trip preferences</h2>
@@ -148,16 +157,17 @@
             <p class="tiny muted">Map tags are not religious certification. Verify sourcing and preparation directly with each provider.</p>
             <label for="detour">Maximum highway detour (minutes)</label><input id="detour" type="number" min="0" max="180" value="15">
             <label for="pace">Travel pace</label><select id="pace"><option value="relaxed">Relaxed · frequent breaks</option><option value="balanced">Balanced</option><option value="efficient">Efficient · fewer stops</option></select>
-            <label for="pastTrips">Past trips log</label><textarea id="pastTrips" rows="4" placeholder="Places visited, favorite stops, lessons learned…"></textarea>
+            <label for="pastTrips">Family travel notes</label><textarea id="pastTrips" rows="3" placeholder="Travel notes, lessons learned…"></textarea>
             <button id="saveProfileBtn" class="btn primary full">Save family preferences</button><p id="profileMessage" class="form-message" role="status"></p>
           </div>
-          <div class="panel backup-panel"><h2>Backup &amp; portability</h2><p class="muted">Export a JSON backup to keep a copy of this profile and its saved trips. Importing replaces the current profile's saved data.</p><button id="exportBtn" class="btn secondary full">↓ Export JSON backup</button><label class="file-label">Import JSON backup<input id="importFile" type="file" accept="application/json,.json"></label><p id="backupMessage" class="form-message" role="status"></p><div class="divider"></div><h3>Connected services</h3><p class="tiny muted">OpenStreetMap / Overpass, OSRM, Open-Meteo, Aladhan, and OpenRouter (optional). Requests may disclose your query location, route, or prompt to the relevant service.</p><button id="clearTripsBtn" class="text-btn danger">Clear saved trips</button></div>
+          <div class="panel backup-panel"><h2>Visited Destinations &amp; Past Trips</h2><div id="tripHistory" class="trip-history"><div class="empty-state">Saved journeys will appear here.</div></div><div class="divider"></div><h2>Backup &amp; portability</h2><p class="muted">Export a JSON backup to keep a copy of this profile and its saved trips. Importing replaces the current profile's saved data.</p><button id="exportBtn" class="btn secondary full">↓ Export JSON backup</button><label class="file-label">Import JSON backup<input id="importFile" type="file" accept="application/json,.json"></label><p id="backupMessage" class="form-message" role="status"></p><div class="divider"></div><h3>Connected services</h3><p class="tiny muted">OpenStreetMap / Overpass, OSRM, Open-Meteo, Aladhan, and OpenRouter (optional). Requests may disclose your query location, route, or prompt to the relevant service.</p><button id="clearTripsBtn" class="text-btn danger">Clear saved trips</button></div>
         </div>
       </section>
     </main>
     <footer class="app-footer">SafarPilot · Plan thoughtfully. Travel gratefully. <span>بِسْمِ اللَّهِ</span></footer>
   </div>
   <div id="toast" class="toast" role="status"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
   <script src="app.js"></script>
 </body>
