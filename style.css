@@ -557,3 +557,17 @@ textarea { resize: vertical; }
   background: var(--surface);
 }
 .autocomplete-help { cursor: default; color: var(--muted); font-size: 0.82rem; }
+
+
+/* In-site, keyless map and category markers */
+#map, #exploreMap { z-index: 1; min-height: 420px; }
+#exploreMap { min-height: 460px; }
+.safar-marker-wrap { background: transparent; border: 0; }
+.safar-marker { display: block; width: 15px; height: 15px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
+.leaflet-popup-content { line-height: 1.45; }
+.leaflet-popup-content a { color: var(--primary); font-weight: 700; }
+.poi-item { align-items: flex-start; }
+.poi-item .poi-type { flex: 0 0 28px; }
+.trip-history-card [data-delete-trip] { color: var(--danger); border-color: var(--danger); }
+
+.prayer-hint { color: var(--primary) !important; font-weight: 700; }
