@@ -45,7 +45,7 @@
     googleMap: null, googleDirectionsService: null, googleDirectionsRenderer: null, googleTrafficLayer: null,
     googleReady: false, googleLoading: false, googleFailed: false,
     mapEngine: 'google', exploreEngine: 'google',
-    mapMarkers: [], exploreMarkers: [], routeLine: null, mapLayers: {}, mapCatFilter: 'all',
+    mapMarkers: [], exploreMarkers: [], routeLine: null, mapLayers: {}, mapCatFilter: 'all', routePrayerHints: [],
     isFlightTrip: false, pendingFlightData: null,
     chatHistory: [], itinerary: [], selectedWorld: null,
     autocompleteTimers: {}, overpassCache: new Map(), lastGoogleUrl: null,
@@ -56,6 +56,22 @@
   const readDB = () => safeParse(localStorage.getItem(DB_KEY), {});
   const writeDB = () => localStorage.setItem(DB_KEY, JSON.stringify(state.profiles));
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const getDepartTime24 = () => {
+    const raw = String($('departTime')?.value || '8:00 AM').trim();
+    const m = raw.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!m) return '08:00';
+    let h = Number(m[1]), min = Number(m[2]);
+    if (h > 23 || min > 59) return '08:00';
+    if (m[3]) { const ap = m[3].toUpperCase(); h = (h % 12) + (ap === 'PM' ? 12 : 0); }
+    return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  };
+  const fmtTime12 = (value) => {
+    if (!value) return '—';
+    const m = String(value).match(/(\d{1,2}):(\d{2})/);
+    if (!m) return String(value);
+    const h = Number(m[1]), mins = m[2], suffix = h >= 12 ? 'PM' : 'AM';
+    return `${h % 12 || 12}:${mins} ${suffix}`;
+  };
   const toast = (msg) => { const el = $('toast'); if (!el) return; el.textContent = msg; el.classList.add('show'); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3200); };
   const setMessage = (id, msg, err = false) => { const el = $(id); if (!el) return; el.textContent = msg; el.style.color = err ? 'var(--danger)' : 'var(--primary)'; };
   const profileList = () => Object.values(state.profiles);
@@ -178,6 +194,7 @@
     renderInterestChips();
     renderQuickDestinations();
     renderExploreIdeaChips();
+    ensurePlannerMap(); ensureExploreMap();
     updateMapsBadges();
     setStep(1);
   };
@@ -201,7 +218,7 @@
   const refreshHeader = () => {
     $('headerName').textContent = state.profile.name;
     $('avatar').textContent = state.profile.name.slice(0, 1).toUpperCase();
-    $('welcomeTitle').textContent = `Assalamu alaikum, ${state.profile.name}!`;
+    $('welcomeTitle').textContent = `Assalamu Alaikum, ${state.profile.name}!`;
   };
 
   // --- Navigation & Tabs ---
@@ -210,7 +227,7 @@
     document.querySelectorAll('.nav-link').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
     $('customizeMenu').classList.add('hidden');
     $('switcherMenu').classList.add('hidden');
-    if (tab === 'map') setTimeout(() => { if ($('explorePlace').value) $('exploreGoogleIframe').src = `https://maps.google.com/maps?q=${encodeURIComponent($('explorePlace').value)}&output=embed`; }, 80);
+    if (tab === 'map') setTimeout(() => { ensureExploreMap(); state.exploreMap?.invalidateSize(); }, 100);
     if (tab === 'planner' && state.currentStep === 3) setTimeout(updateGoogleEmbedFrame, 80);
     if (tab === 'dashboard') updateDashboard();
     if (tab === 'profile' && focus === 'likes') setTimeout(() => $('likesHeading')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
@@ -281,9 +298,9 @@
     const badge = $('mapsEngineBadge');
     const keyStatus = $('mapKeyStatus');
     const sub = $('mapEngineSub');
-    if (badge) badge.textContent = 'Google Maps links ready';
-    if (keyStatus) keyStatus.textContent = 'Location search: Photon · OpenStreetMap';
-    if (sub) sub.textContent = 'Open directions in Google Maps';
+    if (badge) badge.textContent = 'Free in-site map ready';
+    if (keyStatus) keyStatus.textContent = 'Map & search: OpenStreetMap · Google Maps navigation links';
+    if (sub) sub.textContent = 'Interactive route map · open turn-by-turn directions in Google Maps';
   };
 
   // --- Dashboard ---
@@ -557,6 +574,7 @@
           <div>
             <button type="button" class="btn secondary small" data-reopen-trip="${t.id}">Re-open</button>
             <button type="button" class="btn secondary small" data-complete-trip="${t.id}">${t.status === 'completed' ? 'Completed' : 'Mark completed'}</button>
+            <button type="button" class="btn secondary small danger" data-delete-trip="${t.id}">Delete trip</button>
           </div>
         </article>
       `).join('')
@@ -572,6 +590,12 @@
     document.querySelectorAll('[data-complete-trip]').forEach((b) => b.addEventListener('click', () => {
       const t = state.profile.trips.find((x) => String(x.id) === b.dataset.completeTrip);
       if (t) { t.status = t.status === 'completed' ? 'saved' : 'completed'; saveCurrent(); renderTripHistory(); updateDashboard(); }
+    }));
+    document.querySelectorAll('[data-delete-trip]').forEach((b) => b.addEventListener('click', () => {
+      const trip = state.profile.trips.find((x) => String(x.id) === b.dataset.deleteTrip);
+      if (!trip || !confirm(`Delete the saved trip to ${trip.destination || 'this destination'}? This cannot be undone.`)) return;
+      state.profile.trips = state.profile.trips.filter((x) => String(x.id) !== b.dataset.deleteTrip);
+      saveCurrent(); renderTripHistory(); updateDashboard(); toast('Trip deleted.');
     }));
   };
 
@@ -624,9 +648,7 @@
               $('startCity').dataset.lon = input.dataset.lon;
             }
             if (inputId === 'startCity' || inputId === 'destination') updateStep1Preview();
-            if (inputId === 'explorePlace') {
-              $('exploreGoogleIframe').src = `https://maps.google.com/maps?q=${encodeURIComponent(input.value)}&output=embed`;
-            }
+            if (inputId === 'explorePlace') { ensureExploreMap(); state.exploreMap?.setView([item.lat, item.lon], 13); $('exploreMapTitle').textContent = item.title; $('exploreGoogleLink').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.full || item.title)}`; }
           }));
         } catch (error) {
           if (error.name === 'AbortError' || seq !== sequence) return;
@@ -685,14 +707,21 @@
   const renderGoogleLiveRoute = () => updateGoogleEmbedFrame();
 
   const updateGoogleEmbedFrame = () => {
-    const start = $('startCity').value.trim();
-    const dest = $('destination').value.trim();
-    const flags = getGoogleDirFlags();
-    const src = start && dest
-      ? `https://maps.google.com/maps?saddr=${encodeURIComponent(start)}&daddr=${encodeURIComponent(dest)}${flags ? `&dirflg=${flags}` : ''}&output=embed`
-      : `https://maps.google.com/maps?q=${encodeURIComponent(dest || start || 'United States')}&output=embed`;
-    $('googleMapIframe').src = src;
-    $('map').classList.add('hidden'); $('googleLiveMap').classList.add('hidden'); $('googleEmbedWrap').classList.remove('hidden');
+    // Keep an in-page interactive map so category markers and popups work without a paid Google key.
+    ensurePlannerMap();
+    if (!state.route || !state.startCoords || !state.destinationCoords) {
+      state.map?.setView([39.5, -98.35], 4);
+      return;
+    }
+    const coords = state.route.geometry?.coordinates || [];
+    if (coords.length && window.L) {
+      const latlngs = coords.map(([lon, lat]) => [lat, lon]);
+      if (state.routeLine) state.map.removeLayer(state.routeLine);
+      state.routeLine = L.polyline(latlngs, { color: '#2779c7', weight: 5, opacity: .85 }).addTo(state.map);
+      state.map.fitBounds(state.routeLine.getBounds(), { padding: [28, 28] });
+    } else state.map.fitBounds([[state.startCoords.lat, state.startCoords.lon], [state.destinationCoords.lat, state.destinationCoords.lon]], { padding: [28, 28] });
+    renderMapMarkers('planner');
+    setTimeout(() => state.map?.invalidateSize(), 60);
   };
 
   const setMapEngine = () => { state.mapEngine = 'google'; updateGoogleEmbedFrame(); updateMapsBadges(); };
@@ -700,51 +729,45 @@
   // --- Data Fetchers (OSRM, Overpass, Open-Meteo, Aladhan) ---
   const ALCOHOL_NAME_RE = /\b(bar|pub|tavern|brewery|brewhouse|taproom|wine|winery|cocktail|lounge|liquor|saloon|alehouse|nightclub|beer|spirits|izakaya|distillery)\b/i;
 
-  const getOverpass = async (lat, lon, radius = 15000) => {
+  const getOverpass = async (lat, lon, radius = 18000) => {
     const cacheKey = `${lat.toFixed(3)}:${lon.toFixed(3)}:${radius}`;
     const cached = state.overpassCache.get(cacheKey);
-    if (cached && Date.now() - cached.time < 15 * 60 * 1000) return cached.data;
-    const query = `[out:json][timeout:4];(node(around:${radius},${lat},${lon})[amenity=place_of_worship][religion=muslim];way(around:${radius},${lat},${lon})[amenity=place_of_worship][religion=muslim];node(around:${radius},${lat},${lon})[amenity~"^(restaurant|fast_food|cafe)$"]["diet:halal"~"^(yes|only)$"];node(around:${radius},${lat},${lon})[amenity~"^(restaurant|fast_food|cafe)$"][cuisine~"halal",i];node(around:${radius},${lat},${lon})[tourism~"^(museum|attraction|zoo|viewpoint)$"];node(around:${radius},${lat},${lon})[leisure~"^(park|playground)$"];);out center tags 80;`;
+    if (cached && Date.now() - cached.time < 20 * 60 * 1000) return cached.data;
+    // Include nodes, ways and relations. Many restaurants/masjids are mapped as building polygons.
+    const query = `[out:json][timeout:8];(nwr(around:${radius},${lat},${lon})[amenity=place_of_worship][religion=muslim];nwr(around:${radius},${lat},${lon})[amenity=place_of_worship][name~"mosque|masjid|musalla|musallah|islamic",i];nwr(around:${radius},${lat},${lon})[amenity~"^(restaurant|fast_food|cafe|food_court)$"]["diet:halal"~"^(yes|only)$",i];nwr(around:${radius},${lat},${lon})[amenity~"^(restaurant|fast_food|cafe|food_court)$"][cuisine~"halal",i];nwr(around:${radius},${lat},${lon})[amenity~"^(restaurant|fast_food|cafe|food_court)$"][name~"halal",i];nwr(around:${radius},${lat},${lon})[tourism~"^(museum|attraction|zoo|viewpoint)$"];nwr(around:${radius},${lat},${lon})[leisure~"^(park|playground)$"];);out center tags 120;`;
     let data;
-    try {
-      $('mapLoading')?.classList.remove('hidden');
-      $('mapLoadingExplore')?.classList.remove('hidden');
-      const r = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(4000) });
-      if (r.ok) data = await r.json();
-    } catch { /* fallback to empty list quickly */ }
-    finally {
-      $('mapLoading')?.classList.add('hidden');
-      $('mapLoadingExplore')?.classList.add('hidden');
+    const endpoints = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+    for (const endpoint of endpoints) {
+      try {
+        $('mapLoading')?.classList.remove('hidden'); $('mapLoadingExplore')?.classList.remove('hidden');
+        const r = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }, body: 'data=' + encodeURIComponent(query), signal: AbortSignal.timeout(8500) });
+        if (r.ok) { data = await r.json(); break; }
+      } catch { /* try the next public Overpass instance */ }
     }
+    $('mapLoading')?.classList.add('hidden'); $('mapLoadingExplore')?.classList.add('hidden');
     if (!data) return [];
-
     const result = [];
     for (const el of data.elements || []) {
       const t = el.tags || {}, plat = el.lat ?? el.center?.lat, plon = el.lon ?? el.center?.lon;
-      if (!plat || !plon) continue;
+      if (plat == null || plon == null) continue;
       const amenity = t.amenity || '', tourism = t.tourism || '', leisure = t.leisure || '';
       const rawName = t.name || t['name:en'] || '';
       let category = 'sight', label = 'Sightseeing', icon = '📍';
       if (amenity === 'place_of_worship') {
-        const isMuslim = t.religion === 'muslim' || /mosque|masjid|musalla|musallah|islamic/i.test(rawName);
-        if (!isMuslim) continue;
+        if (!(t.religion === 'muslim' || /mosque|masjid|musalla|musallah|islamic/i.test(rawName))) continue;
         category = 'masjid'; label = 'Masjid / prayer'; icon = '🕌';
       } else if (['restaurant', 'fast_food', 'cafe', 'food_court'].includes(amenity)) {
-        // Strictly halal-only: require explicit halal tag and exclude bars/alcohol venues
-        const hasHalalTag = (t['diet:halal'] === 'yes' || t['diet:halal'] === 'only' || t.diet_halal === 'yes' || (t.cuisine || '').toLowerCase().includes('halal'));
-        const servesAlcohol = t.bar === 'yes' || t['drink:alcohol'] === 'yes' || ALCOHOL_NAME_RE.test(rawName) || /bar|pub|brewery|nightclub/i.test(amenity);
-        if (!hasHalalTag || servesAlcohol) continue;
-        category = 'halal'; label = 'Halal-tagged food'; icon = '🍽️';
-      } else if (leisure) {
-        category = 'family'; label = 'Family activity'; icon = '🌳';
-      } else if (tourism) {
-        category = 'sight'; label = 'Sightseeing'; icon = '📍';
-      } else {
-        continue;
-      }
-      const name = rawName || label;
+        const cuisine = String(t.cuisine || '').toLowerCase();
+        const halalTag = /^(yes|only)$/i.test(t['diet:halal'] || t.diet_halal || '') || cuisine.includes('halal') || /halal/i.test(rawName);
+        const alcohol = t.bar === 'yes' || t['drink:alcohol'] === 'yes' || ALCOHOL_NAME_RE.test(rawName);
+        if (!halalTag || alcohol) continue;
+        category = 'halal'; label = 'Halal-tagged food · verify with venue'; icon = '🍽️';
+      } else if (leisure) { category = 'family'; label = 'Family activity'; icon = '🌳'; }
+      else if (tourism) { category = 'sight'; label = 'Sightseeing'; icon = '📍'; }
+      else continue;
+      const name = rawName || (category === 'masjid' ? 'Masjid (unnamed on map)' : label);
       const address = [t['addr:housenumber'], t['addr:street'], t['addr:city'], t['addr:state'], t['addr:postcode']].filter(Boolean).join(' ');
-      result.push({ id: `${el.type}/${el.id}`, name, category, categoryLabel: label, icon, lat: Number(plat), lon: Number(plon), address });
+      result.push({ id: `${el.type}/${el.id}`, name, category, categoryLabel: label, icon, lat: Number(plat), lon: Number(plon), address, phone: t.phone || t['contact:phone'] || '', website: t.website || t['contact:website'] || '', tags: t });
     }
     state.overpassCache.set(cacheKey, { time: Date.now(), data: result });
     return result;
@@ -765,7 +788,7 @@
     if (!r.ok) throw new Error('Prayer times unavailable.');
     const d = await r.json();
     if (d.code !== 200) throw new Error('Prayer times unavailable.');
-    return d.data.timings;
+    return { ...d.data.timings, _timezone: d.data.meta?.timezone || '' };
   };
 
   const getWeather = async (coords, date) => {
@@ -914,22 +937,52 @@
   const renderPois = (list, target = 'poiList') => {
     const el = $(target);
     if (!el) return;
-    if (!list.length) {
-      el.innerHTML = '<div class="empty-state">No matching mapped places were found here. Try broadening the filter or opening Google Maps.</div>';
-      return;
-    }
-    el.innerHTML = list.slice(0, 40).map((p) => `
+    if (!list.length) { el.innerHTML = '<div class="empty-state">No places with matching OpenStreetMap tags were found nearby. Coverage varies; try a larger area or use the Google Maps search link.</div>'; if (target === 'poiList') renderMapMarkers('planner'); if (target === 'explorePoiList') renderMapMarkers('explore'); return; }
+    el.innerHTML = list.slice(0, 60).map((p) => `
       <article class="poi-item">
         <span class="poi-type">${categoryIcon(p.category)}</span>
         <div>
           <strong>${esc(p.name)}</strong>
           <small>${esc(p.categoryLabel)}${p.address ? ' · ' + esc(p.address) : ''}</small>
-          <small>${p.category === 'halal' ? 'Tagged halal — verify directly with the venue.' : p.category === 'masjid' ? 'Confirm prayer times & wudu access before arriving.' : 'Verify hours before driving.'}</small>
-          <a href="https://www.google.com/maps/search/?api=1&query=${p.lat}%2C${p.lon}" target="_blank" rel="noopener">Google Maps ↗</a>
-          <a href="https://www.google.com/maps/search/?api=1&query=${p.lat}%2C${p.lon}" target="_blank" rel="noopener">Google Maps ↗</a>
+          ${p.distanceLabel ? `<small>${esc(p.distanceLabel)}</small>` : ''}
+          ${p.prayerHint ? `<small class="prayer-hint">${esc(p.prayerHint)}</small>` : ''}
+          <small>${p.category === 'halal' ? 'Halal tag found in map data — verify preparation and certification directly.' : p.category === 'masjid' ? 'Confirm prayer timetable and wudu access before arriving.' : 'Verify opening hours before driving.'}</small>
+          ${p.phone ? `<small>${esc(p.phone)}</small>` : ''}
+          <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + (p.address ? ', ' + p.address : ''))}" target="_blank" rel="noopener">Google Maps ↗</a>
         </div>
-      </article>
-    `).join('');
+      </article>`).join('');
+    if (target === 'poiList') renderMapMarkers('planner');
+    if (target === 'explorePoiList') renderMapMarkers('explore');
+  };
+
+  const mapIcon = (category) => {
+    const colors = { masjid: '#168b68', halal: '#c48b32', family: '#9b64b5', sight: '#4c7ec4' };
+    return L.divIcon({ className: 'safar-marker-wrap', html: `<span class="safar-marker" style="background:${colors[category] || '#4c7ec4'}"></span>`, iconSize: [18, 18], iconAnchor: [9, 9] });
+  };
+  const ensurePlannerMap = () => {
+    if (!window.L || !$('map') || state.map) return;
+    state.map = L.map('map', { scrollWheelZoom: true }).setView([39.5, -98.35], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(state.map);
+  };
+  const ensureExploreMap = () => {
+    if (!window.L || !$('exploreMap') || state.exploreMap) return;
+    state.exploreMap = L.map('exploreMap', { scrollWheelZoom: true }).setView([39.5, -98.35], 4);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(state.exploreMap);
+  };
+  const renderMapMarkers = (which) => {
+    if (!window.L) return;
+    const isExplore = which === 'explore';
+    const map = isExplore ? state.exploreMap : state.map;
+    if (!map) return;
+    const old = isExplore ? state.exploreMarkers : state.mapMarkers;
+    old.forEach((m) => map.removeLayer(m)); old.length = 0;
+    const source = isExplore ? (state.explorePois || []) : (state.pois || []);
+    const filtered = isExplore ? source.filter((p) => $('poiFilter').value === 'all' || p.category === $('poiFilter').value) : source.filter((p) => state.mapCatFilter === 'all' || p.category === state.mapCatFilter);
+    filtered.forEach((p) => {
+      const marker = L.marker([p.lat, p.lon], { icon: mapIcon(p.category) }).addTo(map);
+      marker.bindPopup(`<strong>${esc(p.name)}</strong><br>${esc(p.categoryLabel)}${p.distanceLabel ? `<br>${esc(p.distanceLabel)}` : ''}${p.prayerHint ? `<br>${esc(p.prayerHint)}` : ''}<br><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.name + (p.address ? ', ' + p.address : ''))}">Open in Google Maps ↗</a>`);
+      old.push(marker);
+    });
   };
 
   const renderPrayer = (times, date, driveStart, driveEnd) => {
@@ -943,7 +996,7 @@
       const overlaps = k !== 'Sunrise' && at !== null && at < endMin && winEnd > startMin;
       return `<div class="timeline-item prayer ${overlaps ? 'overlap' : ''}">
         <small>${k === 'Sunrise' ? 'Sunrise' : k}</small>
-        <strong>${esc(times[k] || '—')}</strong>
+        <strong>${esc(fmtTime12(times[k]))}</strong>
         <small>${overlaps ? 'During drive window' : esc(date)}</small>
       </div>`;
     }).join('');
@@ -983,7 +1036,7 @@
     const dirflg = getGoogleDirFlags();
     if (dirflg) url.searchParams.set('dirflg', dirflg);
     if ($('includePrayerStops').checked && state.itinerary[0]?.items) {
-      const waypoints = state.itinerary[0].items.filter((x) => x.selected).slice(0, 3).map((x) => `${x.selected.lat},${x.selected.lon}`);
+      const waypoints = state.itinerary[0].items.filter((x) => x.selected).slice(0, 3).map((x) => `${x.selected.name}${x.selected.address ? ', ' + x.selected.address : ''}`);
       if (waypoints.length) url.searchParams.set('waypoints', waypoints.join('|'));
     }
     state.lastGoogleUrl = url.toString();
@@ -1033,9 +1086,9 @@
       if (options.length) { chosen.push(options[0]); return { label, time, selected: options[0], options }; }
       return null;
     };
-    const items = [{ label: 'Depart', time: start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), selected: null, options: [] }];
+    const items = [{ label: 'Depart', time: start.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }), selected: null, options: [] }];
     const firstPrayer = ['Dhuhr', 'Asr', 'Maghrib'].find((k) => prayers[k]);
-    if (firstPrayer) items.push({ label: `Prayer window · ${firstPrayer}`, time: prayers[firstPrayer], selected: null, options: [] });
+    if (firstPrayer) items.push({ label: `Prayer window · ${firstPrayer}`, time: fmtTime12(prayers[firstPrayer]), selected: null, options: [] });
     if ($('includePrayerStops').checked) {
       const masjid = add('masjid', 'Masjid / prayer stop', 'Along route');
       if (masjid) items.push(masjid);
@@ -1044,7 +1097,7 @@
     }
     const act = add('family', 'Family stop', 'At destination') || add('sight', 'Sightseeing', 'At destination');
     if (act) items.push(act);
-    items.push({ label: 'Estimated arrival', time: end.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), selected: null, options: [] });
+    items.push({ label: 'Estimated arrival', time: end.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true }), selected: null, options: [] });
     return [{ day: 1, date: departAt.slice(0, 10), items }];
   };
 
@@ -1058,7 +1111,7 @@
             <span class="stop-time">${esc(item.time)}</span>
             <div class="stop-main">
               <strong>${esc(item.label)}</strong>
-              ${item.selected ? `<div class="tiny muted">${esc(item.selected.name)}</div><a class="google-stop" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${item.selected.lat}%2C${item.selected.lon}">Open in Google Maps ↗</a>` : ''}
+              ${item.selected ? `<div class="tiny muted">${esc(item.selected.name)}</div><a class="google-stop" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.selected.name + (item.selected.address ? ', ' + item.selected.address : ''))}">Open in Google Maps ↗</a>` : ''}
               ${item.options?.length > 1 ? `<select class="swap-select" data-day="${day.day}" data-item="${i}">${item.options.map((p) => `<option value="${esc(p.id)}" ${p.id === item.selected.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>` : ''}
             </div>
           </div>
@@ -1081,8 +1134,8 @@
     const alt = state.selectedRouteIdx === 1 && state.routeAlternatives[1] ? state.routeAlternatives[1] : state.route;
     const eta = alt.duration * mult + extraBreak;
     const date = $('departDate').value || new Date().toISOString().slice(0, 10);
-    const depart = `${date}T${$('departTime').value || '08:00'}`;
-    const arrival = new Date(new Date(depart).getTime() + eta * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const depart = `${date}T${getDepartTime24()}`;
+    const arrival = new Date(new Date(depart).getTime() + eta * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: true });
 
     $('routeSummary').innerHTML = `
       <div class="stat-grid" style="margin:0;grid-template-columns:repeat(3,1fr)">
@@ -1108,6 +1161,7 @@
 
   const applyTripToSteps = (startText, destText, date, isFlight, routes, destWeather, midWeather, prayers, pois) => {
     state.isFlightTrip = isFlight;
+    state.startCoords = state.startCoords || null; state.destinationCoords = state.destinationCoords || null;
     state.routeAlternatives = routes;
     state.route = routes[0];
     state.weatherDest = destWeather;
@@ -1153,7 +1207,45 @@
     return geocode(query);
   };
 
+  const attachPrayerHints = (list) => (list || []).map((poi) => {
+    if (poi.category !== 'masjid' || !state.routePrayerHints.length) return poi;
+    const nearest = state.routePrayerHints.map((hint) => ({ hint, distance: haversineMeters(poi, hint) })).sort((a, b) => a.distance - b.distance)[0];
+    return nearest && nearest.distance < 35000 ? { ...poi, prayerHint: `Near estimated ${nearest.hint.key} time (${nearest.hint.time})` } : poi;
+  });
+
+  const loadRoutePrayerHints = async (date, requestId) => {
+    const coords = state.route?.geometry?.coordinates || [];
+    if (coords.length < 2) return;
+    const fractions = [0.33, 0.66];
+    const points = fractions.map((fraction) => {
+      const index = Math.max(0, Math.min(coords.length - 1, Math.round((coords.length - 1) * fraction)));
+      return { fraction, lat: coords[index][1], lon: coords[index][0] };
+    });
+    const results = await Promise.allSettled(points.map((point) => getPrayerTimes(point, date)));
+    if (state.tripRequestId !== requestId) return;
+    const departure = new Date(`${date}T${getDepartTime24()}`);
+    const duration = state.route?.duration || 0;
+    const keys = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+    state.routePrayerHints = results.flatMap((result, i) => {
+      if (result.status !== 'fulfilled') return [];
+      const timings = result.value, timezone = timings._timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const eta = new Date(departure.getTime() + duration * points[i].fraction * 1000);
+      let clock = '';
+      try { clock = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(eta); } catch { clock = eta.toTimeString().slice(0, 5); }
+      const [hour, minute] = clock.split(':').map(Number), etaMinutes = hour * 60 + minute;
+      const upcoming = keys.map((key) => ({ key, raw: timings[key], mins: Number(String(timings[key] || '').slice(0, 2)) * 60 + Number(String(timings[key] || '').slice(3, 5)) }))
+        .filter((item) => Number.isFinite(item.mins) && item.mins >= etaMinutes)
+        .sort((a, b) => a.mins - b.mins)[0];
+      if (!upcoming || upcoming.mins - etaMinutes > 100) return [];
+      return [{ ...points[i], key: upcoming.key, time: fmtTime12(upcoming.raw), timezone }];
+    });
+    state.pois = attachPrayerHints(state.pois);
+    renderPois(state.pois, 'poiList');
+  };
+
   const loadTripDetailsInBackground = (start, dest, date, requestId) => {
+    state.routePrayerHints = [];
+    loadRoutePrayerHints(date, requestId).catch(() => {});
     const midPoint = { lat: (start.lat + dest.lat) / 2, lon: (start.lon + dest.lon) / 2 };
 
     // Fast single destination weather forecast (high/low & precipitation)
@@ -1184,40 +1276,45 @@
       $('prayerTimeline').innerHTML = '<div class="empty-state">Prayer times could not be loaded right now. Check a local masjid app before leaving.</div>';
     });
 
-    // Masjids & strictly halal stops near BOTH destination and route midpoint
-    const hasDistinctMidpoint = haversineMeters(start, dest) > 50000;
-    const poiTasks = hasDistinctMidpoint
-      ? [getOverpass(dest.lat, dest.lon, 18000), getOverpass(midPoint.lat, midPoint.lon, 20000)]
-      : [getOverpass(dest.lat, dest.lon, 18000)];
-
-    Promise.allSettled(poiTasks).then((results) => {
+    // Search the destination and several points along the actual route corridor.
+    const routeCoords = state.route?.geometry?.coordinates || [];
+    const sampleCount = routeCoords.length ? 3 : 2;
+    const samples = [];
+    for (let i = 0; i < sampleCount; i++) {
+      const idx = Math.round((routeCoords.length - 1) * (sampleCount === 1 ? 0 : i / (sampleCount - 1)));
+      const c = routeCoords.length ? routeCoords[idx] : [midPoint.lon, midPoint.lat];
+      samples.push({ lat: c[1], lon: c[0] });
+    }
+    const searchPoints = [dest, ...samples].filter((point, i, arr) => arr.findIndex(x => haversineMeters(x, point) < 3500) === i);
+    Promise.allSettled(searchPoints.map((point) => getOverpass(point.lat, point.lon, 22000))).then((results) => {
       if (state.tripRequestId !== requestId) return;
-      const seen = new Set();
-      const combined = [];
-      results.forEach((res, idx) => {
-        if (res.status !== 'fulfilled') return;
-        for (const p of res.value || []) {
-          if (seen.has(p.id)) continue;
-          // From midpoint, keep masjids and strictly halal food stops along the route
-          if (idx === 1 && p.category !== 'masjid' && p.category !== 'halal') continue;
-          seen.add(p.id);
-          combined.push(idx === 1 ? { ...p, categoryLabel: `${p.categoryLabel} (near route)` } : p);
-        }
+      const byId = new Map();
+      results.forEach((res) => { if (res.status === 'fulfilled') (res.value || []).forEach((p) => byId.set(p.id, p)); });
+      const route = routeCoords.map(([lon, lat]) => ({ lat, lon }));
+      const pointToSegmentMeters = (p, a, b) => {
+        const meanLat = (a.lat + b.lat + p.lat) / 3 * Math.PI / 180;
+        const x = (v) => v.lon * Math.cos(meanLat) * 111320, y = (v) => v.lat * 110540;
+        const px=x(p), py=y(p), ax=x(a), ay=y(a), bx=x(b), by=y(b), dx=bx-ax, dy=by-ay;
+        const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(dx*dx+dy*dy||1)));
+        return Math.hypot(px-(ax+t*dx),py-(ay+t*dy));
+      };
+      const convenience = (p) => {
+        let minRoute = route.length > 1 ? Infinity : haversineMeters(p, midPoint);
+        for (let i=1;i<route.length;i++) minRoute=Math.min(minRoute,pointToSegmentMeters(p,route[i-1],route[i]));
+        const destDistance = haversineMeters(p,dest);
+        return { minRoute, destDistance, detour: Math.round((minRoute*2)/1609.344*10)/10 };
+      };
+      const combined = [...byId.values()].map((p) => {
+        const c = convenience(p);
+        return { ...p, ...c, distanceLabel: `${c.detour.toFixed(1)} mi estimated off-route detour · ${Math.round(c.destDistance/1609.344)} mi from destination` };
+      }).sort((a,b) => {
+        const catRank = (p) => p.category === 'masjid' ? 0 : p.category === 'halal' ? 1 : 2;
+        return (a.minRoute-b.minRoute) || (catRank(a)-catRank(b)) || (a.destDistance-b.destDistance);
       });
-      // Sort masjids first, then strictly halal food
-      combined.sort((a, b) => {
-        const rank = (c) => (c === 'masjid' ? 0 : c === 'halal' ? 1 : 2);
-        return rank(a.category) - rank(b.category);
-      });
-      state.pois = combined;
-      renderPois(combined, 'poiList');
-      updateMapLegendCounts();
-      updateRouteSummaryAndItinerary();
+      state.pois = attachPrayerHints(combined);
+      renderPois(state.pois, 'poiList'); updateMapLegendCounts(); updateRouteSummaryAndItinerary();
       if (state.currentStep === 3) updateGoogleEmbedFrame();
-    }).catch(() => {
-      if (state.tripRequestId !== requestId) return;
-      updateMapLegendCounts();
-    });
+    }).catch(() => { if (state.tripRequestId === requestId) updateMapLegendCounts(); });
   };
 
   // --- Main Trip Build Flow (Step 1 → Step 2, fast & non-blocking!) ---
@@ -1274,6 +1371,8 @@
 
   const resetJourney = () => {
     state.route = null; state.routeAlternatives = []; state.pois = []; state.prayers = null;
+    if (state.routeLine && state.map) { state.map.removeLayer(state.routeLine); state.routeLine = null; }
+    state.mapMarkers.forEach(m => state.map?.removeLayer(m)); state.mapMarkers = [];
     state.weatherDest = null; state.weatherMid = null; state.itinerary = [];
     state.maxUnlockedStep = 1;
     $('destination').value = '';
@@ -1323,7 +1422,8 @@
     $('exploreBtn').disabled = true;
     $('exploreMapTitle').textContent = place;
     $('exploreGoogleLink').href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`;
-    $('exploreGoogleIframe').src = `https://maps.google.com/maps?q=${encodeURIComponent(place)}&output=embed`;
+    $('exploreMapSub').textContent = 'Explore map · Google Maps available for navigation';
+    ensureExploreMap();
     $('explorePlanHereBtn').classList.remove('hidden');
     $('explorePlanHereBtn').onclick = () => {
       $('destination').value = place;
@@ -1337,6 +1437,7 @@
       const loc = await getCoordsFast('explorePlace', place);
       const pois = await getOverpass(loc.lat, loc.lon, 18000);
       state.explorePois = pois;
+      if (state.exploreMap) { state.exploreMap.setView([loc.lat, loc.lon], 13); }
       $('exploreResultsSection').classList.remove('hidden');
       filterExplore();
     } catch (e) {
@@ -1350,6 +1451,7 @@
     const f = $('poiFilter').value;
     const list = state.explorePois || [];
     renderPois(f === 'all' ? list : list.filter((p) => p.category === f), 'explorePoiList');
+    renderMapMarkers('explore');
   };
 
   const renderWorld = () => {
@@ -1688,7 +1790,7 @@
     document.querySelectorAll('[data-map-cat]').forEach((btn) => btn.addEventListener('click', () => {
       state.mapCatFilter = btn.dataset.mapCat;
       document.querySelectorAll('[data-map-cat]').forEach((x) => x.classList.toggle('active', x === btn));
-      drawRouteOnLeaflet();
+      drawRouteOnLeaflet(); renderMapMarkers('planner');
     }));
 
     // Google Maps URLs need no API key; free Photon autocomplete is configured automatically.
