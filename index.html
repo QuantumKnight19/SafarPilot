@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
   
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
   <link rel="stylesheet" href="style.css">
 </head>
 <body data-theme="emerald" data-mode="light" data-size="standard">
@@ -17,11 +18,11 @@
     <div class="login-brand"><span class="brand-mark">✦</span><span>SafarPilot</span></div>
     <section class="login-card">
       <div class="eyebrow">Your family’s journey, with barakah</div>
-      <h1 id="loginTitle">A better way to plan every journey.</h1>
+      <h1 id="loginTitle">A calmer way to plan every journey.</h1>
       <p class="muted">Create a private family profile on this device, or unlock one you’ve already made.</p>
       <div class="privacy-note"><strong>Private &amp; stored on this device</strong><br>Your name, local PIN, preferences, and trips stay in this browser. Connected services receive only what’s needed when you ask for a route, forecast, or AI reply.</div>
       <label for="profileName">First name</label>
-      <input id="profileName" autocomplete="given-name" maxlength="40" placeholder="e.g. Yahya">
+      <input id="profileName" autocomplete="given-name" maxlength="40" placeholder="e.g. Amina">
       <label for="profilePassword">Local password / PIN</label>
       <input id="profilePassword" type="password" autocomplete="current-password" minlength="4" placeholder="At least 4 characters">
       <div class="form-row">
@@ -180,7 +181,7 @@
 
               <div class="two-col">
                 <div><label for="departDate">Departure date</label><input id="departDate" type="date"></div>
-                <div><label for="departTime">Leave around</label><input id="departTime" type="time" value="08:00"></div>
+                <div><label for="departTime">Leave around (12-hour time)</label><input id="departTime" type="text" inputmode="text" value="8:00 AM" placeholder="e.g. 8:00 AM" aria-describedby="departTimeHelp"><small id="departTimeHelp" class="tiny muted">Enter a time such as 8:00 AM or 6:30 PM.</small></div>
               </div>
 
               <button id="buildRouteBtn" class="btn primary full" type="button">Continue to weather &amp; packing →</button>
@@ -327,15 +328,13 @@
                 <div class="map-toolbar">
                   <div>
                     <strong id="mapCaption">Your route</strong>
-                    <span class="tiny muted" id="mapEngineSub">Google Maps route preview</span>
+                    <span class="tiny muted" id="mapEngineSub">Interactive route map · Google Maps navigation</span>
                   </div>
 
                 </div>
                 <div id="mapWrap" class="map-wrap">
-                  <div id="map" class="map-canvas hidden"></div>
-                  <div id="googleEmbedWrap" class="google-embed-wrap">
-                    <iframe id="googleMapIframe" title="Google Maps route preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-                  </div>
+                  <div id="map" class="map-canvas"></div>
+                  <div id="googleEmbedWrap" class="google-embed-wrap hidden"><iframe id="googleMapIframe" title="Google Maps route preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
                   <div id="googleLiveMap" class="map-canvas hidden"></div>
                 </div>
                 <div class="map-legend" id="tripMapLegend">
@@ -400,15 +399,13 @@
         </div>
         <div class="panel map-panel standalone-map explore-full-panel">
           <div class="map-toolbar">
-            <div><strong id="exploreMapTitle">Explore map</strong><span class="tiny muted" id="exploreMapSub">Google Maps</span></div>
+            <div><strong id="exploreMapTitle">Explore map</strong><span class="tiny muted" id="exploreMapSub">Interactive map · Google Maps links for navigation</span></div>
           </div>
           <div id="exploreMapWrap" class="explore-map-fill">
-            <div id="exploreMap" class="map-canvas fill-height hidden">
+            <div id="exploreMap" class="map-canvas fill-height">
               <div id="mapLoadingExplore" class="map-loading hidden"><span class="spinner"></span> Finding mapped places…</div>
             </div>
-            <div id="exploreGoogleEmbedWrap" class="google-embed-wrap fill-height">
-              <iframe id="exploreGoogleIframe" title="Google Maps area preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
-            </div>
+            <div id="exploreGoogleEmbedWrap" class="google-embed-wrap fill-height hidden"><iframe id="exploreGoogleIframe" title="Google Maps area preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe></div>
           </div>
         </div>
         <div id="exploreResultsSection" class="panel hidden">
@@ -543,6 +540,7 @@
     <footer class="app-footer">SafarPilot · Plan thoughtfully. Travel gratefully. <span>بِسْمِ اللَّهِ</span></footer>
   </div>
   <div id="toast" class="toast" role="status"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script src="app.js"></script>
 </body>
 </html>
