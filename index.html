@@ -267,16 +267,15 @@
 
           <section class="panel">
             <div class="panel-heading">
-              <div><h2>Masjids &amp; strictly halal stops</h2><p class="tiny muted">Bars and non-halal restaurants are excluded. Always verify halal certification directly.</p></div>
+              <div><h2>Masjids &amp; halal food discovery</h2><p class="tiny muted">Explicit halal tags and potential cuisine matches are shown separately. Confirm halal status directly with each venue.</p></div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
                 <a id="gmapsMasjidsBtn" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/masjid">All masjids on Google Maps ↗</a>
                 <a id="gmapsHalalBtn" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/halal+restaurant">All halal food on Google Maps ↗</a>
                 <select id="plannerPoiFilter" class="inline-select">
                   <option value="all">All categories</option>
                   <option value="masjid">Masjids</option>
-                  <option value="halal">Halal food only</option>
-                  <option value="family">Family stops</option>
-                  <option value="sight">Sights</option>
+                  <option value="halal">Halal / possible leads</option>
+                  <option value="sight">Museums / points of interest</option>
                 </select>
               </div>
             </div>
@@ -341,8 +340,7 @@
                   <button type="button" class="legend-chip active" data-map-cat="all">All <span id="cntAll">0</span></button>
                   <button type="button" class="legend-chip" data-map-cat="masjid"><i class="dot masjid"></i> Masjids <span id="cntMasjid">0</span></button>
                   <button type="button" class="legend-chip" data-map-cat="halal"><i class="dot halal"></i> Halal / food <span id="cntHalal">0</span></button>
-                  <button type="button" class="legend-chip" data-map-cat="sight"><i class="dot sight"></i> Sights <span id="cntSight">0</span></button>
-                  <button type="button" class="legend-chip" data-map-cat="family"><i class="dot family"></i> Family <span id="cntFamily">0</span></button>
+                  <button type="button" class="legend-chip" data-map-cat="sight"><i class="dot sight"></i> Museums / POIs <span id="cntSight">0</span></button>
                   <span class="legend-right tiny muted" id="mapKeyStatus"></span>
                 </div>
                 <div id="mapNoPinsHint" class="map-pins-hint hidden">
@@ -374,7 +372,7 @@
         <div class="page-heading compact-heading">
           <div>
             <h1>Explore US cities</h1>
-            <p class="muted">Search any US address or tap a city to find masjids, strictly halal-tagged food, parks, and sights.</p>
+            <p class="muted">Search a US city or address to find nearby masjids, halal-tagged restaurants, potential halal-friendly leads, and a few museums or points of interest.</p>
           </div>
           <a id="exploreGoogleLink" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps">Open Google Maps ↗</a>
         </div>
@@ -387,9 +385,8 @@
           <select id="poiFilter">
             <option value="all">All categories</option>
             <option value="masjid">Masjids / prayer</option>
-            <option value="halal">Halal / food</option>
-            <option value="sight">Sightseeing</option>
-            <option value="family">Family</option>
+            <option value="halal">Halal / possible leads</option>
+            <option value="sight">Museums / POIs</option>
           </select>
           <button id="surpriseWorldBtn" class="btn secondary small" type="button">✦ Surprise me</button>
         </div>
