@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0f513d">
+  <meta name="description" content="SafarPilot — a private, family-first Islamic travel and road-trip planner.">
+  <title>SafarPilot — Travel with Barakah</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  
+  <link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="emerald" data-mode="light" data-size="standard">
+  <div id="loginScreen" class="login-screen">
+    <div class="login-brand"><span class="brand-mark">✦</span><span>SafarPilot</span></div>
+    <section class="login-card">
+      <div class="eyebrow">Your family’s journey, with barakah</div>
+      <h1 id="loginTitle">A calmer way to plan every journey.</h1>
+      <p class="muted">Create a private family profile on this device, or unlock one you’ve already made.</p>
+      <div class="privacy-note"><strong>Private &amp; stored on this device</strong><br>Your name, local PIN, preferences, and trips stay in this browser. Connected services receive only what’s needed when you ask for a route, forecast, or AI reply.</div>
+      <label for="profileName">First name</label>
+      <input id="profileName" autocomplete="given-name" maxlength="40" placeholder="e.g. Amina">
+      <label for="profilePassword">Local password / PIN</label>
+      <input id="profilePassword" type="password" autocomplete="current-password" minlength="4" placeholder="At least 4 characters">
+      <div class="form-row">
+        <button id="unlockBtn" class="btn primary">Unlock profile</button>
+        <button id="createBtn" class="btn secondary">Create profile</button>
+      </div>
+      <div id="profileChoices" class="profile-choices"></div>
+      <p id="loginMessage" class="form-message" role="status"></p>
+      <p class="tiny muted">Convenience lock for shared family devices, not cloud encryption.</p>
+    </section>
+    <footer>Made for meaningful journeys · بِسْمِ اللَّهِ</footer>
+  </div>
+
+  <div id="appShell" class="app-shell hidden">
+    <header class="topbar">
+      <a class="brand" href="#" data-go="dashboard" aria-label="SafarPilot home"><span class="brand-mark">✦</span><span>SafarPilot</span></a>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-tab="dashboard">Dashboard</button>
+        <button class="nav-link" data-tab="planner">Trip planner</button>
+        <button class="nav-link" data-tab="map">Explore</button>
+        <button class="nav-link" data-tab="copilot">AI Co-Pilot</button>
+        <button class="nav-link" data-tab="profile">Profile</button>
+      </nav>
+      <div class="header-actions">
+        <button id="customizeBtn" class="icon-btn" title="Customize SafarPilot" aria-label="Customize SafarPilot">◉</button>
+        <button id="profileSwitcher" class="profile-switcher"><span class="avatar" id="avatar">A</span><span id="headerName">Profile</span><span>⌄</span></button>
+      </div>
+      <div id="customizeMenu" class="popover hidden">
+        <h3>Quick customize</h3>
+        <label>Appearance<select id="modeSelect"><option value="light">Light mode</option><option value="dark">Dark mode</option></select></label>
+        <label>Accent theme<select id="themeSelect"><option value="emerald">Emerald &amp; Gold</option><option value="sapphire">Midnight Sapphire</option><option value="sand">Warm Sand &amp; Olive</option></select></label>
+        <label>Text size<select id="sizeSelect"><option value="standard">Standard</option><option value="large">Large · Parent-friendly</option></select></label>
+        <div class="popover-divider"></div>
+        <div class="tiny muted" style="margin-bottom:8px">Dashboard sections</div>
+        <label class="check-line compact"><input type="checkbox" id="showActiveTripOpt" checked> Current trip card</label>
+        <label class="check-line compact"><input type="checkbox" id="showIdeasOpt" checked> Destination ideas</label>
+        <label class="check-line compact"><input type="checkbox" id="showPastTripsOpt" checked> Previous trips</label>
+      </div>
+      <div id="switcherMenu" class="popover switcher-popover hidden">
+        <h3>Family profiles</h3><div id="switcherProfiles"></div>
+        <button id="newProfileBtn" class="text-btn">＋ Add a profile</button>
+        <button id="lockBtn" class="text-btn">Lock SafarPilot</button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- DASHBOARD -->
+      <section id="dashboardTab" class="tab-panel active">
+        <div class="welcome-row">
+          <div>
+            <h1 id="welcomeTitle">Assalamu Alaikum!</h1>
+            <p class="muted" id="welcomeSubtitle">Your family travel hub — pick up a journey, check past trips, or find where to go next.</p>
+          </div>
+          <div class="welcome-actions">
+            <button class="btn primary" data-go="planner">＋ Plan a trip</button>
+          </div>
+        </div>
+
+        <div class="stat-grid">
+          <button type="button" class="stat-card interactive-card" data-go="profile">
+            <div class="stat-card-top"><span class="stat-icon">⌖</span><span class="card-arrow">Edit profile →</span></div>
+            <div class="stat-label">Profile &amp; home base</div>
+            <strong id="homeCityStat">Add your home city</strong>
+            <small id="familySummaryStat">Tap to add family details</small>
+          </button>
+          <button type="button" class="stat-card interactive-card" data-go="profile" data-focus="likes">
+            <div class="stat-card-top"><span class="stat-icon">☾</span><span class="card-arrow">Customize →</span></div>
+            <div class="stat-label">Travel style &amp; likes</div>
+            <strong id="paceStat">Balanced pace</strong>
+            <small id="likesSummaryStat">Set interests for better ideas</small>
+          </button>
+          <button type="button" class="stat-card interactive-card" id="tripsStatBtn">
+            <div class="stat-card-top"><span class="stat-icon">✧</span><span class="card-arrow">View history →</span></div>
+            <div class="stat-label">Your journeys</div>
+            <strong id="tripCount">0 trips</strong>
+            <small id="tripBreakdownStat">Start your first trip plan</small>
+          </button>
+        </div>
+
+        <section id="currentTripSection" class="dashboard-section">
+          <div class="section-heading">
+            <div><h2>Current trip</h2><p class="muted tiny">Pick up right where you left off.</p></div>
+          </div>
+          <div id="currentTripCard" class="panel current-trip-panel"></div>
+        </section>
+
+        <section id="ideasSection" class="dashboard-section">
+          <div class="section-heading row-between">
+            <div><h2>Ideas for your next trip</h2><p class="muted tiny">Tailored to what your family enjoys. Tap any interest to refresh.</p></div>
+            <button type="button" class="text-btn" data-go="map">Explore places →</button>
+          </div>
+          <div id="dashboardInterestChips" class="chip-row"></div>
+          <div id="destinationIdeas" class="ideas-grid"></div>
+        </section>
+
+        <section id="previousTripsSection" class="dashboard-section">
+          <div class="section-heading row-between">
+            <div><h2>Previous trips</h2><p class="muted tiny">Saved plans and completed journeys from this device.</p></div>
+            <button type="button" class="text-btn" data-go="profile" data-focus="history">Manage all trips →</button>
+          </div>
+          <div id="dashboardPastTrips" class="past-trips-grid"></div>
+        </section>
+
+        <div class="section-heading"><div><h2>Quick tools</h2></div></div>
+          <div class="feature-grid">
+          <button type="button" class="feature-card" data-go="planner"><span class="feature-symbol">🧭</span><strong>Plan a journey</strong><span>Search any address, check weather, pack smart, and customize your drive.</span><b>Open trip planner →</b></button>
+          <button type="button" class="feature-card" data-go="map"><span class="feature-symbol">🕌</span><strong>Explore places</strong><span>Browse the map for masjids, halal-tagged food, parks, and destination ideas.</span><b>Open Explore →</b></button>
+          <button type="button" class="feature-card" data-go="copilot"><span class="feature-symbol">✦</span><strong>Ask AI Co-Pilot</strong><span>Get practical packing, timing, and route help grounded in your trip.</span><b>Open Co-Pilot →</b></button>
+        </div>
+
+        <div class="privacy-strip">
+          <span>🔒</span>
+          <div><strong>Your family space stays on this device.</strong><p>Profiles, likes, packing checks, and saved trips are stored in this browser. Manage Google Maps and AI settings in Profile.</p></div>
+          <button type="button" class="text-btn" data-go="profile">Privacy &amp; settings</button>
+        </div>
+      </section>
+
+      <!-- TRIP PLANNER: 3-STEP FLOW -->
+      <section id="plannerTab" class="tab-panel">
+        <div class="page-heading">
+          <div>
+            <h1>Trip planner</h1>
+            <p class="muted">Three calm steps: set your journey, prepare for the weather, then customize your drive.</p>
+          </div>
+          <button id="resetJourneyBtn" class="btn secondary small hidden" type="button">Start new trip</button>
+        </div>
+
+        <nav class="step-bar" aria-label="Journey steps">
+          <button type="button" class="step-pill active" data-step="1"><span class="step-num">1</span><span>Journey details</span></button>
+          <div class="step-line"></div>
+          <button type="button" class="step-pill" data-step="2" id="step2Pill" disabled><span class="step-num">2</span><span>Weather &amp; packing</span></button>
+          <div class="step-line"></div>
+          <button type="button" class="step-pill" data-step="3" id="step3Pill" disabled><span class="step-num">3</span><span>Route &amp; drive</span></button>
+        </nav>
+
+        <!-- STEP 1: Minimal Journey Start -->
+        <div id="plannerStep1" class="step-view active">
+          <div class="step1-layout">
+            <div class="panel form-panel step1-card">
+              <h2>Where are you headed?</h2>
+              <p class="muted tiny" style="margin-top:-8px;margin-bottom:16px">Search any city, street, or landmark. Free location suggestions appear as you type; open your selected route in Google Maps.</p>
+
+              <label for="startCity">Starting point</label>
+              <div class="autocomplete-wrap">
+                <input id="startCity" autocomplete="off" placeholder="Search address, city, or landmark">
+                <div id="startCitySuggestions" class="autocomplete-list hidden"></div>
+              </div>
+              <div class="inline-search-meta"><span id="startSearchBadge" class="tiny muted"></span></div>
+
+              <label for="destination">Destination</label>
+              <div class="autocomplete-wrap">
+                <input id="destination" autocomplete="off" placeholder="Search address, city, or landmark">
+                <div id="destinationSuggestions" class="autocomplete-list hidden"></div>
+              </div>
+              <div class="inline-search-meta"><span id="destSearchBadge" class="tiny muted"></span></div>
+
+              <div class="two-col">
+                <div><label for="departDate">Departure date</label><input id="departDate" type="date"></div>
+                <div><label for="departTime">Leave around</label><input id="departTime" type="time" value="08:00"></div>
+              </div>
+
+              <button id="buildRouteBtn" class="btn primary full" type="button">Continue to weather &amp; packing →</button>
+              <p id="routeStatus" class="form-message" role="status"></p>
+              <div id="overseasNotice" class="advice-callout hidden" style="margin-top:14px">
+                <strong id="overseasTitle">This destination requires a flight</strong>
+                <p id="overseasText" class="tiny" style="margin:6px 0 10px">You can’t drive across an ocean between these two places.</p>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button type="button" id="planAsFlightBtn" class="btn primary small">Plan as flight trip →</button>
+                  <button type="button" id="dismissOverseasBtn" class="btn secondary small">Choose another place</button>
+                </div>
+              </div>
+            </div>
+
+            <aside class="panel step1-preview-card">
+              <div class="preview-header">
+                <strong>Quick map check</strong>
+                <span id="mapsEngineBadge" class="status-pill">Map ready</span>
+              </div>
+              <div id="step1MapPreview" class="step1-map-box">
+                <div class="empty-map-note">
+                  <span class="empty-map-icon">🗺️</span>
+                  <strong>Search a starting point and destination</strong>
+                  <p class="tiny muted">We’ll preview your route, check the forecast along the way, and build your packing list next.</p>
+                  <button type="button" class="text-btn" id="openGoogleSearchHint">Search addresses on Google Maps ↗</button>
+                </div>
+              </div>
+              <div class="quick-dest-row">
+                <span class="tiny muted">Popular US cities:</span>
+                <div id="quickDestChips" class="chip-row compact"></div>
+              </div>
+            </aside>
+          </div>
+        </div>
+
+        <!-- STEP 2: Plan Next Steps (Weather + Packing + Prayer + Stops) -->
+        <div id="plannerStep2" class="step-view">
+          <div class="step-banner panel">
+            <div>
+              <strong id="step2RouteTitle">Your journey</strong>
+              <p class="tiny muted" id="step2RouteMeta">Weather forecast, smart packing list, and prayer times for your trip.</p>
+            </div>
+            <div class="step-banner-actions">
+              <button type="button" class="btn secondary small" data-step-go="1">← Edit trip</button>
+              <button type="button" class="btn primary small" data-step-go="3">Customize route &amp; drive →</button>
+            </div>
+          </div>
+
+          <div class="step2-grid">
+            <section class="panel weather-card">
+              <div class="panel-heading">
+                <div><h2>Weather forecast</h2><p class="tiny muted">Checked for your route and destination</p></div>
+                <button type="button" id="refreshWeatherBtn" class="text-btn">Refresh</button>
+              </div>
+              <div id="weatherFallback" class="weather-fallback" hidden></div>
+              <div id="step2WeatherCards" class="weather-grid">
+                <div class="empty-state">Weather loads automatically when you start a journey.</div>
+              </div>
+              <div id="weatherAdviceBox" class="advice-callout hidden"></div>
+            </section>
+
+            <section class="panel packing-card">
+              <div class="panel-heading">
+                <div><h2>Smart packing checklist</h2><p class="tiny muted" id="packingProgressText">0 of 0 packed</p></div>
+                <button type="button" id="generatePackingBtn" class="text-btn">Rebuild list</button>
+              </div>
+              <div class="progress-bar"><div id="packingProgressBar" class="progress-fill" style="width:0%"></div></div>
+              <div id="step2PackingList" class="packing-list categorized"></div>
+              <form id="customPackForm" class="custom-pack-form">
+                <input id="customPackInput" placeholder="Add your own packing item…" maxlength="80">
+                <button type="submit" class="btn secondary small">Add</button>
+              </form>
+            </section>
+          </div>
+
+          <section class="panel timeline-panel">
+            <div class="panel-heading">
+              <div><h2>Prayer windows on your journey</h2></div>
+              <span class="tiny muted" id="prayerDateLabel">Destination local times</span>
+            </div>
+            <div id="prayerTimeline" class="timeline"><div class="empty-state">Prayer windows will appear after you plan a journey.</div></div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-heading">
+              <div><h2>Masjids &amp; strictly halal stops</h2><p class="tiny muted">Bars and non-halal restaurants are excluded. Always verify halal certification directly.</p></div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                <a id="gmapsMasjidsBtn" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/masjid">All masjids on Google Maps ↗</a>
+                <a id="gmapsHalalBtn" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps/search/halal+restaurant">All halal food on Google Maps ↗</a>
+                <select id="plannerPoiFilter" class="inline-select">
+                  <option value="all">All categories</option>
+                  <option value="masjid">Masjids</option>
+                  <option value="halal">Halal food only</option>
+                  <option value="family">Family stops</option>
+                  <option value="sight">Sights</option>
+                </select>
+              </div>
+            </div>
+            <div id="poiList" class="poi-list two-col-list"><div class="empty-state">Mapped places will appear after you search a journey.</div></div>
+          </section>
+
+          <div class="step-footer-actions">
+            <button type="button" class="btn secondary" data-step-go="1">← Back to journey details</button>
+            <button type="button" class="btn primary" data-step-go="3">Ready to drive? Customize your route →</button>
+          </div>
+        </div>
+
+        <!-- STEP 3: Drive & Route Customization (Google Maps style) -->
+        <div id="plannerStep3" class="step-view">
+          <div class="step-banner panel">
+            <div>
+              <strong id="step3RouteTitle">Customize your drive</strong>
+              <p class="tiny muted" id="step3RouteMeta">Choose route options like avoiding bad weather, traffic, tolls, or highways.</p>
+            </div>
+            <div class="step-banner-actions">
+              <button type="button" class="btn secondary small" data-step-go="2">← Back to packing</button>
+              <button id="saveTripBtn" class="btn secondary small" disabled>Save trip</button>
+              <button id="googleMapsBtn" class="btn primary small" disabled>Start in Google Maps ↗</button>
+            </div>
+          </div>
+
+          <div class="step3-layout">
+            <aside class="panel route-options-panel">
+              <h2>Route preferences</h2>
+              <p class="tiny muted" style="margin-top:-8px;margin-bottom:12px">Customize how you want to drive. Changes update your route estimate and Google Maps link.</p>
+
+              <div class="toggle-group">
+                <label class="toggle-row"><input type="checkbox" id="avoidWeather" checked><span><strong>Avoid bad weather</strong><small>Prefer safer timing or alternate route if rain/storms are forecast</small></span></label>
+                <label class="toggle-row"><input type="checkbox" id="avoidTraffic" checked><span><strong>Avoid heavy traffic</strong><small>Account for peak traffic windows and alternate corridors</small></span></label>
+                <label class="toggle-row"><input type="checkbox" id="avoidHighways"><span><strong>Avoid highways</strong><small>Take scenic or local roads instead</small></span></label>
+                <label class="toggle-row"><input type="checkbox" id="avoidTolls"><span><strong>Avoid tolls</strong><small>Skip toll roads and bridges when possible</small></span></label>
+                <label class="toggle-row"><input type="checkbox" id="avoidFerries"><span><strong>Avoid ferries</strong><small>Keep the entire route on land</small></span></label>
+                <label class="toggle-row"><input type="checkbox" id="includePrayerStops" checked><span><strong>Include prayer &amp; halal stops</strong><small>Add top mapped masjid and food stops as waypoints</small></span></label>
+              </div>
+
+              <div class="divider"></div>
+              <h3>Choose your route</h3>
+              <div id="routeOptionsList" class="route-options-list"></div>
+              <p id="routePrefNote" class="tiny muted" style="margin-top:10px"></p>
+            </aside>
+
+            <div class="step3-map-col">
+              <div class="panel map-panel">
+                <div class="map-toolbar">
+                  <div>
+                    <strong id="mapCaption">Your route</strong>
+                    <span class="tiny muted" id="mapEngineSub">Google Maps route preview</span>
+                  </div>
+
+                </div>
+                <div id="mapWrap" class="map-wrap">
+                  <div id="map" class="map-canvas hidden"></div>
+                  <div id="googleEmbedWrap" class="google-embed-wrap">
+                    <iframe id="googleMapIframe" title="Google Maps route preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+                  </div>
+                  <div id="googleLiveMap" class="map-canvas hidden"></div>
+                </div>
+                <div class="map-legend" id="tripMapLegend">
+                  <button type="button" class="legend-chip active" data-map-cat="all">All <span id="cntAll">0</span></button>
+                  <button type="button" class="legend-chip" data-map-cat="masjid"><i class="dot masjid"></i> Masjids <span id="cntMasjid">0</span></button>
+                  <button type="button" class="legend-chip" data-map-cat="halal"><i class="dot halal"></i> Halal / food <span id="cntHalal">0</span></button>
+                  <button type="button" class="legend-chip" data-map-cat="sight"><i class="dot sight"></i> Sights <span id="cntSight">0</span></button>
+                  <button type="button" class="legend-chip" data-map-cat="family"><i class="dot family"></i> Family <span id="cntFamily">0</span></button>
+                  <span class="legend-right tiny muted" id="mapKeyStatus"></span>
+                </div>
+                <div id="mapNoPinsHint" class="map-pins-hint hidden">
+                  No mapped pins loaded for this route yet.
+                  <a id="mapFindMasjidsLink" target="_blank" rel="noopener" href="https://www.google.com/maps">Search masjids in Google Maps ↗</a> ·
+                  <a id="mapFindHalalLink" target="_blank" rel="noopener" href="https://www.google.com/maps">Search halal food ↗</a>
+                </div>
+              </div>
+
+              <section class="panel">
+                <div class="panel-heading">
+                  <div><h2>Route summary</h2></div>
+                  <button type="button" class="text-btn" id="askAiRouteBtn">Ask AI about this route →</button>
+                </div>
+                <div id="routeSummary" class="empty-state">Your route summary will appear here.</div>
+              </section>
+
+              <section class="panel">
+                <div class="panel-heading"><div><h2>Family itinerary</h2></div></div>
+                <div id="itinerary" class="itinerary"><div class="empty-state">Build a route to begin your itinerary.</div></div>
+              </section>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- EXPLORE (Single merged tab: search nearby places + destination ideas) -->
+      <section id="mapTab" class="tab-panel">
+        <div class="page-heading compact-heading">
+          <div>
+            <h1>Explore US cities</h1>
+            <p class="muted">Search any US address or tap a city to find masjids, strictly halal-tagged food, parks, and sights.</p>
+          </div>
+          <a id="exploreGoogleLink" class="btn secondary small" target="_blank" rel="noopener" href="https://www.google.com/maps">Open Google Maps ↗</a>
+        </div>
+        <div class="panel explore-controls compact-controls">
+          <div class="autocomplete-wrap">
+            <input id="explorePlace" autocomplete="off" placeholder="Search city, address, or landmark">
+            <div id="explorePlaceSuggestions" class="autocomplete-list hidden"></div>
+          </div>
+          <button id="exploreBtn" class="btn primary">Discover</button>
+          <select id="poiFilter">
+            <option value="all">All categories</option>
+            <option value="masjid">Masjids / prayer</option>
+            <option value="halal">Halal / food</option>
+            <option value="sight">Sightseeing</option>
+            <option value="family">Family</option>
+          </select>
+          <button id="surpriseWorldBtn" class="btn secondary small" type="button">✦ Surprise me</button>
+        </div>
+        <div class="explore-ideas-bar">
+          <span class="tiny muted">Ideas:</span>
+          <div id="exploreIdeaChips" class="chip-row compact"></div>
+        </div>
+        <div class="panel map-panel standalone-map explore-full-panel">
+          <div class="map-toolbar">
+            <div><strong id="exploreMapTitle">Explore map</strong><span class="tiny muted" id="exploreMapSub">Google Maps</span></div>
+          </div>
+          <div id="exploreMapWrap" class="explore-map-fill">
+            <div id="exploreMap" class="map-canvas fill-height hidden">
+              <div id="mapLoadingExplore" class="map-loading hidden"><span class="spinner"></span> Finding mapped places…</div>
+            </div>
+            <div id="exploreGoogleEmbedWrap" class="google-embed-wrap fill-height">
+              <iframe id="exploreGoogleIframe" title="Google Maps area preview" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+            </div>
+          </div>
+        </div>
+        <div id="exploreResultsSection" class="panel hidden">
+          <div class="panel-heading">
+            <h2>Places around you</h2>
+            <button type="button" id="explorePlanHereBtn" class="btn primary small hidden">Plan a trip here →</button>
+          </div>
+          <div id="explorePoiList" class="poi-list two-col-list"></div>
+        </div>
+      </section>
+
+      <!-- AI CO-PILOT (One solid AI, no model dropdown) -->
+      <section id="copilotTab" class="tab-panel">
+        <div class="page-heading">
+          <div>
+            <h1>AI Co-Pilot</h1>
+            <p class="muted">One reliable, family-first travel assistant grounded in your route, weather, prayer times, and mapped places.</p>
+          </div>
+          <button id="editKeyBtn" class="btn secondary small" type="button">AI key settings</button>
+        </div>
+
+        <div id="aiSetup" class="panel ai-setup hidden">
+          <div class="ai-icon">✦</div>
+          <h2>Connect SafarPilot AI (optional)</h2>
+          <p class="muted">SafarPilot already includes a built-in smart trip helper that works immediately. Add an OpenRouter API key below to unlock full conversational AI with one solid, automatically tuned model.</p>
+          <label for="apiKey">OpenRouter API key</label>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="Paste your sk-or-… key">
+          <div class="setup-actions">
+            <a href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key at openrouter.ai/keys ↗</a>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button id="closeAiSetupBtn" class="btn secondary" type="button">Keep built-in helper</button>
+              <button id="saveKeyBtn" class="btn primary" type="button">Save key</button>
+            </div>
+          </div>
+          <p class="tiny muted" style="margin-top:12px">Your key stays in this browser’s local storage and is only sent to OpenRouter when you send a message.</p>
+          <p id="aiSetupMessage" class="form-message" role="status"></p>
+        </div>
+
+        <div id="aiWorkspace" class="ai-workspace">
+          <div class="panel chat-panel">
+            <div class="chat-header">
+              <div><strong>SafarPilot Co-Pilot</strong><span class="tiny muted" id="aiSubtitle">Grounded in your trip data</span></div>
+              <span class="connected-pill" id="aiStatusPill">● Built-in helper ready</span>
+            </div>
+            <div id="chatMessages" class="chat-messages">
+              <div class="assistant-bubble">Ask me what to pack for your weather, how to adjust for rain or traffic, when your prayer windows overlap your drive, or which stops to pick.</div>
+            </div>
+            <div class="quick-actions">
+              <button type="button" data-prompt="What should we pack based on our trip weather and family details?">What should we pack?</button>
+              <button type="button" data-prompt="Re-plan our drive for rain and suggest safer timing.">Plan for rain</button>
+              <button type="button" data-prompt="We're running 1 hour late. How should we adjust while keeping prayer breaks?">Running 1 hour late</button>
+              <button type="button" data-prompt="Show the best masjid and halal-tagged food stops for this trip.">Best masjid + halal stops</button>
+            </div>
+            <form id="chatForm" class="chat-form">
+              <textarea id="chatInput" rows="2" placeholder="Ask about your trip, weather, packing, or stops…" required></textarea>
+              <button class="btn primary" type="submit">Send ↑</button>
+            </form>
+          </div>
+          <aside class="panel packing-panel">
+            <div class="panel-heading">
+              <div><h2>Weather &amp; packing</h2></div>
+              <button id="copilotOpenPackingBtn" class="text-btn" type="button">Open planner</button>
+            </div>
+            <div id="weatherSummary" class="weather-summary">Plan a journey to load live weather and packing advice.</div>
+            <div id="packingList" class="packing-list"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- PROFILE -->
+      <section id="profileTab" class="tab-panel">
+        <div class="page-heading">
+          <div>
+            <h1>Family profile &amp; settings</h1>
+            <p class="muted">Personalize recommendations, map connections, and family needs. Everything saves privately on this device.</p>
+          </div>
+        </div>
+        <div class="profile-layout">
+          <div class="panel profile-form">
+            <h2>Family details</h2>
+            <label for="homeCity">Home city or address</label>
+            <div class="autocomplete-wrap">
+              <input id="homeCity" autocomplete="off" placeholder="e.g. Birmingham, Alabama">
+              <div id="homeCitySuggestions" class="autocomplete-list hidden"></div>
+            </div>
+            <div><label for="adults">Adults</label><input id="adults" type="number" min="1" max="20" value="2"></div>
+            <div class="children-heading"><h3>Children</h3><button id="addChildBtn" type="button" class="btn secondary small">＋ Add child</button></div>
+            <div id="childrenList" class="children-list"></div>
+            <label class="check-line"><input id="accessibility" type="checkbox"> Accessibility needs</label>
+            <label class="check-line"><input id="stroller" type="checkbox"> Stroller-friendly routes preferred</label>
+
+            <h2 id="likesHeading">Travel likes &amp; preferences</h2>
+            <p class="tiny muted" style="margin-top:-8px">Select what your family enjoys so your dashboard suggests destinations you’ll love.</p>
+            <div id="profileInterestChips" class="chip-row"></div>
+            <label class="check-line"><input id="strictZabihah" type="checkbox"> Strict Zabihah preference</label>
+            <p class="tiny muted">Map tags are not religious certification. Always confirm directly with each venue.</p>
+            <label for="pace">Travel pace</label>
+            <select id="pace">
+              <option value="relaxed">Relaxed · frequent breaks</option>
+              <option value="balanced">Balanced</option>
+              <option value="efficient">Efficient · fewer stops</option>
+            </select>
+            <label for="pastTrips">Family travel notes</label>
+            <textarea id="pastTrips" rows="3" placeholder="Favorite stops, lessons learned, kids’ must-haves…"></textarea>
+            <button id="saveProfileBtn" class="btn primary full" type="button">Save family preferences</button>
+            <p id="profileMessage" class="form-message" role="status"></p>
+          </div>
+
+          <div class="profile-side-col">
+            <div class="panel">
+              <h2>Maps &amp; location search</h2>
+              <p class="tiny muted">Location suggestions use Photon and OpenStreetMap data at no cost and without an API key. Routes and destinations open in Google Maps using free Maps URLs.</p>
+              <p class="tiny muted">Location data © OpenStreetMap contributors.</p>
+            </div>
+
+            <div class="panel backup-panel" id="historyPanel">
+              <h2>Visited destinations &amp; saved trips</h2>
+              <div id="tripHistory" class="trip-history"><div class="empty-state">Saved journeys will appear here.</div></div>
+              <div class="divider"></div>
+              <h2>Backup &amp; portability</h2>
+              <p class="muted tiny">Export a JSON backup to keep a copy of this profile and its saved trips.</p>
+              <button id="exportBtn" class="btn secondary full" type="button">↓ Export JSON backup</button>
+              <label class="file-label">Import JSON backup<input id="importFile" type="file" accept="application/json,.json"></label>
+              <p id="backupMessage" class="form-message" role="status"></p>
+              <div class="divider"></div>
+              <button id="clearTripsBtn" class="text-btn danger" type="button">Clear saved trips</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="app-footer">SafarPilot · Plan thoughtfully. Travel gratefully. <span>بِسْمِ اللَّهِ</span></footer>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
