@@ -201,7 +201,7 @@
   const refreshHeader = () => {
     $('headerName').textContent = state.profile.name;
     $('avatar').textContent = state.profile.name.slice(0, 1).toUpperCase();
-    $('welcomeTitle').textContent = `Assalamu Alaikum, ${state.profile.name}!`;
+    $('welcomeTitle').textContent = `Assalamu alaikum, ${state.profile.name}!`;
   };
 
   // --- Navigation & Tabs ---
