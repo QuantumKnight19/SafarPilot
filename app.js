@@ -224,7 +224,12 @@
   // --- Navigation & Tabs ---
   const switchTab = (tab, focus) => {
     document.querySelectorAll('.tab-panel').forEach((x) => x.classList.toggle('active', x.id === `${tab}Tab`));
-    document.querySelectorAll('.nav-link').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+    document.querySelectorAll('.nav-link').forEach((x) => {
+      const active = x.dataset.tab === tab;
+      x.classList.toggle('active', active);
+      if (active) x.setAttribute('aria-current', 'page');
+      else x.removeAttribute('aria-current');
+    });
     $('customizeMenu').classList.add('hidden');
     $('switcherMenu').classList.add('hidden');
     if (tab === 'map') setTimeout(() => { ensureExploreMap(); state.exploreMap?.invalidateSize(); }, 100);
@@ -713,7 +718,10 @@
       state.map?.setView([39.5, -98.35], 4);
       return;
     }
-    const coords = state.route.geometry?.coordinates || [];
+    const activeRoute = state.selectedRouteIdx === 1 && state.routeAlternatives[1]
+      ? state.routeAlternatives[1]
+      : state.route;
+    const coords = activeRoute.geometry?.coordinates || [];
     if (coords.length && window.L) {
       const latlngs = coords.map(([lon, lat]) => [lat, lon]);
       if (state.routeLine) state.map.removeLayer(state.routeLine);
@@ -722,6 +730,44 @@
     } else state.map.fitBounds([[state.startCoords.lat, state.startCoords.lon], [state.destinationCoords.lat, state.destinationCoords.lon]], { padding: [28, 28] });
     renderMapMarkers('planner');
     setTimeout(() => state.map?.invalidateSize(), 60);
+  };
+
+  const setTripMapView = (useGoogle) => {
+    $('map')?.classList.toggle('hidden', useGoogle);
+    $('googleEmbedWrap')?.classList.toggle('hidden', !useGoogle);
+    $('tripInteractiveMapBtn')?.classList.toggle('active', !useGoogle);
+    $('tripGoogleMapBtn')?.classList.toggle('active', useGoogle);
+    $('tripInteractiveMapBtn')?.setAttribute('aria-pressed', String(!useGoogle));
+    $('tripGoogleMapBtn')?.setAttribute('aria-pressed', String(useGoogle));
+    if (!useGoogle) {
+      setTimeout(() => state.map?.invalidateSize(), 60);
+      return;
+    }
+    const start = $('startCity').value.trim();
+    const dest = $('destination').value.trim();
+    if (!start || !dest) return;
+    const src = new URL('https://maps.google.com/maps');
+    src.searchParams.set('saddr', start);
+    src.searchParams.set('daddr', dest);
+    src.searchParams.set('output', 'embed');
+    const flags = getGoogleDirFlags();
+    if (flags) src.searchParams.set('dirflg', flags);
+    $('googleMapIframe').src = src.toString();
+  };
+
+  const setExploreMapView = (useGoogle) => {
+    $('exploreMap')?.classList.toggle('hidden', useGoogle);
+    $('exploreGoogleEmbedWrap')?.classList.toggle('hidden', !useGoogle);
+    $('exploreInteractiveMapBtn')?.classList.toggle('active', !useGoogle);
+    $('exploreGoogleMapBtn')?.classList.toggle('active', useGoogle);
+    $('exploreInteractiveMapBtn')?.setAttribute('aria-pressed', String(!useGoogle));
+    $('exploreGoogleMapBtn')?.setAttribute('aria-pressed', String(useGoogle));
+    if (!useGoogle) {
+      setTimeout(() => state.exploreMap?.invalidateSize(), 60);
+      return;
+    }
+    const place = $('explorePlace').value.trim();
+    if (place) $('exploreGoogleIframe').src = `https://maps.google.com/maps?q=${encodeURIComponent(place)}&output=embed`;
   };
 
   const setMapEngine = () => { state.mapEngine = 'google'; updateGoogleEmbedFrame(); updateMapsBadges(); };
@@ -1085,6 +1131,11 @@
     const start = $('startCity').value.trim();
     const dest = $('destination').value.trim();
     if (!start || !dest) return;
+    if (state.isFlightTrip) {
+      state.lastGoogleUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(dest)}`;
+      $('googleMapsBtn').disabled = false;
+      return;
+    }
     const url = new URL('https://www.google.com/maps/dir/');
     url.searchParams.set('api', '1');
     url.searchParams.set('origin', start);
@@ -1104,10 +1155,11 @@
     const alts = state.routeAlternatives.length ? state.routeAlternatives : (state.route ? [state.route] : []);
     const { mult, notes } = getRouteModifier();
     const hasBadWeather = weatherInfo(state.weatherDest?.daily?.weather_code?.[0] ?? 0).rainy || weatherInfo(state.weatherMid?.daily?.weather_code?.[0] ?? 0).rainy;
+    const hasAlternate = Boolean(alts[1]);
 
     const options = [
       { idx: 0, title: 'Fastest route', desc: 'Most direct driving corridor', dur: alts[0].duration * mult, dist: alts[0].distance },
-      { idx: alts[1] ? 1 : 0, title: hasBadWeather ? 'Weather-safer route' : 'Alternate route', desc: hasBadWeather ? 'Allows gentler speed & fewer wet-road surprises' : 'Alternative highway/scenic option', dur: (alts[1]?.duration || alts[0].duration * 1.09) * mult, dist: alts[1]?.distance || alts[0].distance * 1.06 },
+      { idx: hasAlternate ? 1 : 0, title: hasBadWeather ? 'Weather-safer route' : 'Alternate route', desc: hasBadWeather ? 'Allows gentler speed & fewer wet-road surprises' : 'Alternative highway/scenic option', dur: (alts[1]?.duration || alts[0].duration * 1.09) * mult, dist: alts[1]?.distance || alts[0].distance * 1.06 },
       { idx: 0, title: 'Prayer & halal breaks', desc: 'Adds time for masjid, halal meal & family breaks', dur: alts[0].duration * mult + 40 * 60, dist: alts[0].distance }
     ];
 
@@ -1372,11 +1424,11 @@
         return rank(a) - rank(b) || a.minRoute - b.minRoute || a.destDistance - b.destDistance;
       });
       // Keep the list focused: masjids and halal options first, with a small
-      // selection of museums / attractions rather than dozens of parks.
+      // selection of museums / attractions rather than parks or large POI lists.
       const focused = [
-        ...ranked.filter(p => p.category === 'masjid').slice(0, 24),
-        ...ranked.filter(p => p.category === 'halal').slice(0, 30),
-        ...ranked.filter(p => p.category === 'sight').slice(0, 8)
+        ...ranked.filter(p => p.category === 'masjid').slice(0, 32),
+        ...ranked.filter(p => p.category === 'halal').slice(0, 40),
+        ...ranked.filter(p => p.category === 'sight').slice(0, 5)
       ];
       state.pois = attachPrayerHints(focused);
       renderPois(state.pois, 'poiList'); updateMapLegendCounts(); updateRouteSummaryAndItinerary();
@@ -1415,8 +1467,10 @@
       }
       if (state.tripRequestId !== requestId) return;
 
-      const looksUnDrivable = routeFailed || (routes?.[0]?.distance > straightDist * 2.2 && straightDist > 1200000);
-      if (looksUnDrivable) {
+      const appearsOverseas = routeFailed
+        ? straightDist > 1200000
+        : Boolean(routes?.[0]?.distance > straightDist * 2.2 && straightDist > 1200000);
+      if (appearsOverseas) {
         state.pendingFlightData = { startText, destText, date, straightDist, start, dest, requestId };
         const mi = Math.round((straightDist / 1000) * 0.621371);
         $('overseasTitle').textContent = `Can’t drive from ${startText} to ${destText}`;
@@ -1424,6 +1478,9 @@
         $('overseasNotice').classList.remove('hidden');
         setMessage('routeStatus', '');
         return;
+      }
+      if (routeFailed || !routes?.length) {
+        throw new Error('The driving route could not be loaded. Check both locations and try again, or open the addresses in Google Maps.');
       }
 
       // Open Step 2 immediately, then populate weather, prayer times & places in the background!
@@ -1459,7 +1516,9 @@
     $('itinerary').innerHTML = '<div class="empty-state">Your new itinerary will appear here.</div>';
     $('saveTripBtn').disabled = true;
     $('googleMapsBtn').disabled = true;
-    if ($('cntAll')) ['cntAll','cntMasjid','cntHalal','cntSight','cntFamily'].forEach(id => $(id).textContent = '0');
+    ['cntAll', 'cntMasjid', 'cntHalal', 'cntSight', 'cntFamily'].forEach((id) => {
+      if ($(id)) $(id).textContent = '0';
+    });
     $('mapNoPinsHint')?.classList.add('hidden');
     updateDashboard();
     if ($('map')) setTimeout(() => state.map?.invalidateSize(), 50);
@@ -1804,6 +1863,10 @@
     $('buildRouteBtn').addEventListener('click', buildTrip);
     $('saveTripBtn').addEventListener('click', saveTrip);
     $('googleMapsBtn').addEventListener('click', () => { if (state.lastGoogleUrl) window.open(state.lastGoogleUrl, '_blank', 'noopener'); });
+    $('tripInteractiveMapBtn').addEventListener('click', () => setTripMapView(false));
+    $('tripGoogleMapBtn').addEventListener('click', () => setTripMapView(true));
+    $('exploreInteractiveMapBtn').addEventListener('click', () => setExploreMapView(false));
+    $('exploreGoogleMapBtn').addEventListener('click', () => setExploreMapView(true));
     $('askAiRouteBtn').addEventListener('click', () => { switchTab('copilot'); askAI('Review my route, weather, and stops. Suggest the best departure timing and any stops to prioritize.'); });
     $('copilotOpenPackingBtn').addEventListener('click', () => { switchTab('planner'); if (state.route) setStep(2); });
 
@@ -1843,6 +1906,7 @@
         renderRouteOptions();
         updateRouteSummaryAndItinerary();
         updateGoogleEmbedFrame();
+        if (!$('googleEmbedWrap').classList.contains('hidden')) setTripMapView(true);
       });
     });
 
@@ -1872,7 +1936,11 @@
     $('planAsFlightBtn')?.addEventListener('click', () => {
       const d = state.pendingFlightData;
       if (!d) return;
-      const flightRoute = { distance: d.straightDist, duration: d.straightDist / 220, geometry: { coordinates: [] } };
+      const flightRoute = {
+        distance: d.straightDist,
+        duration: d.straightDist / (220 * 1609.344) * 3600,
+        geometry: { coordinates: [] }
+      };
       applyTripToSteps(d.startText, d.destText, d.date, true, [flightRoute], null, null, null, []);
       $('step2WeatherCards').innerHTML = '<div class="empty-state">Loading forecast…</div>';
       $('poiList').innerHTML = '<div class="empty-state">Loading nearby masjids, halal food &amp; family stops…</div>';

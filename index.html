@@ -329,7 +329,10 @@
                     <strong id="mapCaption">Your route</strong>
                     <span class="tiny muted" id="mapEngineSub">Interactive route map · Google Maps navigation</span>
                   </div>
-
+                  <div class="map-view-switch" aria-label="Map view">
+                    <button type="button" class="small map-view-btn active" id="tripInteractiveMapBtn" aria-pressed="true">Route map</button>
+                    <button type="button" class="small map-view-btn" id="tripGoogleMapBtn" aria-pressed="false">Google Maps</button>
+                  </div>
                 </div>
                 <div id="mapWrap" class="map-wrap">
                   <div id="map" class="map-canvas"></div>
@@ -397,6 +400,10 @@
         <div class="panel map-panel standalone-map explore-full-panel">
           <div class="map-toolbar">
             <div><strong id="exploreMapTitle">Explore map</strong><span class="tiny muted" id="exploreMapSub">Interactive map · Google Maps links for navigation</span></div>
+            <div class="map-view-switch" aria-label="Explore map view">
+              <button type="button" class="small map-view-btn active" id="exploreInteractiveMapBtn" aria-pressed="true">Places map</button>
+              <button type="button" class="small map-view-btn" id="exploreGoogleMapBtn" aria-pressed="false">Google Maps</button>
+            </div>
           </div>
           <div id="exploreMapWrap" class="explore-map-fill">
             <div id="exploreMap" class="map-canvas fill-height">
